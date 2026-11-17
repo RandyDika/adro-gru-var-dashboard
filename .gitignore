@@ -4,7 +4,9 @@ __pycache__/
 *.py[cod]
 instance/
 outputs/
+/adro_usdidr.csv
 adro_gru_complete_outputs/
+adro_gru_experiment_20261113_outputs/
 *.keras
 *.joblib
 *.pdf

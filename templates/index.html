@@ -1,20 +1,70 @@
 <!doctype html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dashboard Peramalan ADRO</title><link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
-<body><header class="topbar"><div><span class="eyebrow">DASHBOARD PENELITIAN</span><h1>Peramalan ADRO &amp; Risiko</h1></div><span class="badge">GRU · VaR Historis</span></header><main>
-{% if not artifacts_ready %}<div class="notice"><strong>Data lengkap belum dimuat.</strong> Ringkasan hasil notebook tetap ditampilkan. Letakkan folder <code>outputs</code> dari arsip hasil Colab di direktori aplikasi untuk mengaktifkan tabel dan grafik historis.</div>{% endif %}
-<section class="intro"><div><h2>Ringkasan penelitian</h2><p>ADRO (ADRO.JK) dan USD/IDR (IDR=X), data harian {{ metadata.get('data_start', '2016-01-04') }} sampai {{ metadata.get('data_end', '2026-04-30') }}. Sumber: Yahoo Finance.</p></div><div class="small-stat"><span>Observasi gabungan</span><b>{{ metadata.get('data_rows', 2541) }}</b></div></section>
-<section class="cards">
-<article class="card"><span class="label">Harga ADRO terakhir</span><strong>{% if latest.get('ADRO_Close') %}Rp {{ '{:,.0f}'.format(latest.get('ADRO_Close')) }}{% else %}Rp 2.520{% endif %}</strong><small>{% if latest.get('Date') %}{{ latest.get('Date').strftime('%d %b %Y') }}{% else %}30 Apr 2026 · hasil notebook{% endif %}</small></article>
-<article class="card"><span class="label">USD/IDR terakhir</span><strong>{% if latest.get('USDIDR_Close') %}{{ '{:,.2f}'.format(latest.get('USDIDR_Close')) }}{% else %}Data belum dimuat{% endif %}</strong><small>Nilai yang diselaraskan ke tanggal perdagangan ADRO</small></article>
-<article class="card accent"><span class="label">Ramalan ADRO t+1</span><strong>Rp {{ '{:,.2f}'.format(forecast.price|float) }}</strong><small>{{ forecast.date }} · {{ forecast.model }}</small></article>
-<article class="card"><span class="label">Value at Risk · 95%, 1 hari</span><strong>Rp {{ '{:,.2f}'.format(metadata.var_rupiah|float) }}</strong><small>{{ '{:.4f}'.format(metadata.var_percentage|float) }}% dari investasi Rp1.000.000</small></article></section>
-<section class="grid"><article class="panel"><div class="panel-head"><div><h2>Harga historis ADRO</h2><p>180 observasi terakhir</p></div></div>{% if history %}<div class="chart-wrap"><svg id="history-chart" viewBox="0 0 900 250" role="img" aria-label="Grafik historis harga ADRO"></svg></div>{% else %}<div class="empty">Grafik tampil setelah <code>adro_usdidr.csv</code> tersedia.</div>{% endif %}</article>
-<article class="panel"><div class="panel-head"><div><h2>Aktual vs prediksi</h2><p>Data uji · model terpilih</p></div></div>{% if predictions %}<div class="chart-wrap"><svg id="prediction-chart" viewBox="0 0 900 250" role="img" aria-label="Grafik aktual dan prediksi"></svg></div>{% else %}<div class="empty">Grafik perbandingan tampil setelah berkas prediksi tersedia.</div>{% endif %}</article></section>
-<section class="grid lower"><article class="panel"><div class="panel-head"><div><h2>Evaluasi model</h2><p>Nilai data uji dari notebook</p></div></div><div class="table-scroll"><table><thead><tr><th>Konfigurasi terpilih</th><th>Fitur input</th><th>RMSE</th><th>MAPE</th></tr></thead><tbody><tr><td>A · T=5, 512 unit, RMSprop, batch 64</td><td>ADRO</td><td>84,667</td><td>2,242%</td></tr><tr><td>B · T=5, 256 unit, RMSprop, batch 64</td><td>ADRO + USD/IDR</td><td>87,221</td><td>2,252%</td></tr></tbody></table></div><p class="caveat">Model A menjadi model terbaik keseluruhan menurut RMSE dan MAPE. Masukannya hanya harga ADRO; model dengan nilai tukar ditampilkan sebagai pembanding.</p></article>
-<article class="panel risk"><div class="panel-head"><div><h2>Interpretasi risiko</h2><p>Historical simulation</p></div><span class="risk-mark">95%</span></div><p>Dengan tingkat kepercayaan 95% dan horizon satu hari perdagangan, estimasi VaR historis adalah <strong>Rp {{ '{:,.2f}'.format(metadata.var_rupiah|float) }}</strong> untuk nilai investasi Rp1.000.000.</p><p class="caveat">VaR merupakan estimasi berdasarkan sampel return, bukan jaminan batas kerugian maksimum dan bukan rekomendasi beli atau jual.</p></article></section>
-<footer>Media visualisasi hasil penelitian · Bukan rekomendasi investasi</footer></main>
-<script>
-const historyData={{ history|tojson }}; const predictionData={{ predictions|tojson }};
-function drawChart(id,rows,series,colors){const svg=document.getElementById(id);if(!svg||!rows.length)return;const W=900,H=250,p=24,vals=series.flatMap(k=>rows.map(r=>Number(r[k])).filter(Number.isFinite));if(!vals.length)return;const min=Math.min(...vals),max=Math.max(...vals),span=max-min||1;series.forEach((key,j)=>{const pts=rows.map((r,i)=>({x:p+i*(W-2*p)/Math.max(rows.length-1,1),y:H-p-(Number(r[key])-min)/span*(H-2*p)})).filter(q=>Number.isFinite(q.y));const line=document.createElementNS('http://www.w3.org/2000/svg','polyline');line.setAttribute('points',pts.map(q=>`${q.x},${q.y}`).join(' '));line.setAttribute('fill','none');line.setAttribute('stroke',colors[j]);line.setAttribute('stroke-width','2.5');svg.appendChild(line);});}
-drawChart('history-chart',historyData,['ADRO_Close'],['#167d70']);drawChart('prediction-chart',predictionData,['Actual_ADRO_Close','Predicted_ADRO_Close'],['#167d70','#e19b46']);</script></body></html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard Analisis Saham</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <div><span class="eyebrow">DASHBOARD PENELITIAN</span><h1>Analisis Harga Saham &amp; Risiko</h1></div>
+    <span class="badge">Input CSV</span>
+  </header>
+  <main>
+    <section class="intro">
+      <div><h2>Mulai dari data Anda</h2><p>Unggah CSV untuk menampilkan grafik harga, statistik deskriptif, dan ringkasan sliding window.</p></div>
+    </section>
+
+    <section class="panel upload-panel">
+      <div class="panel-head"><div><h2>Unggah data CSV</h2><p>Data tidak diambil dari file lokal atau hasil notebook secara otomatis.</p></div></div>
+      {% if upload_error %}<div class="upload-message error" role="alert">{{ upload_error }}</div>{% endif %}
+      <form class="upload-form" action="{{ url_for('upload_csv') }}" method="post" enctype="multipart/form-data">
+        <label class="file-field">Berkas CSV<input type="file" name="file" accept=".csv,text/csv" required><small>Maksimal 16 MB. Wajib ada kolom tanggal dan harga numerik.</small></label>
+        <label>Nama kolom harga<input type="text" name="price_column" placeholder="Otomatis: ADRO_Close atau Close"><small>Opsional; isi jika nama kolom harga berbeda.</small></label>
+        <label>Ukuran window<input type="number" name="window_size" min="1" max="365" value="5" required><small>Default 5 observasi.</small></label>
+        <label>Rasio train/test<select name="train_percent"><option value="70" {% if uploaded and uploaded.train_percent == 70 %}selected{% endif %}>70/30</option><option value="80" {% if not uploaded or uploaded.train_percent == 80 %}selected{% endif %}>80/20</option><option value="90" {% if uploaded and uploaded.train_percent == 90 %}selected{% endif %}>90/10</option></select><small>Pilih rasio yang digunakan.</small></label>
+        <button type="submit">Proses CSV</button>
+      </form>
+      <p class="ratio-note">Pilih rasio yang sama dengan eksperimen Colab agar hasil analisis konsisten.</p>
+    </section>
+
+    {% if uploaded and uploaded.prediction %}
+    <section class="prediction-result"><div><span class="label">Prediksi GRU · t+1</span><strong>Rp {{ '{:,.2f}'.format(uploaded.prediction.price) }}</strong><small>{{ uploaded.prediction.model }} · data sampai {{ uploaded.prediction.based_on_date }} (harga terakhir Rp {{ '{:,.2f}'.format(uploaded.prediction.based_on_price) }})</small></div><span class="prediction-tag">Hasil model</span></section>
+    {% endif %}
+    {% if uploaded %}
+    <section class="panel upload-panel results-panel">
+      <div class="panel-head"><div><h2>Hasil pemrosesan</h2><p>{{ uploaded.filename }} · kolom harga {{ uploaded.price_column }}</p></div><span class="badge result-badge">{{ uploaded.row_count }} baris valid</span></div>
+      <form class="prediction-action" action="{{ url_for('predict') }}" method="post"><input type="hidden" name="upload_id" value="{{ uploaded.upload_id }}"><button type="submit" class="predict-button">{% if uploaded.prediction %}Buat Ulang Prediksi{% else %}Buat Prediksi{% endif %}</button><small>Gunakan CSV yang sudah diproses di halaman ini.</small></form>
+      <a class="var-page-link" href="{{ url_for('var_page', upload_id=uploaded.upload_id) }}">Buka Halaman VaR →</a>
+      <div class="cards">
+        <article class="card"><span class="label">Rentang tanggal</span><strong>{{ uploaded.date_start }}</strong><small>sampai {{ uploaded.date_end }}</small></article>
+        <article class="card"><span class="label">Harga terakhir</span><strong>{{ '{:,.2f}'.format(uploaded.last_price) }}</strong><small>berdasarkan tanggal terbaru</small></article>
+        <article class="card"><span class="label">Ukuran window</span><strong>{{ uploaded.window_size }}</strong><small>observasi per urutan</small></article>
+        <article class="card"><span class="label">Train / test</span><strong>{{ uploaded.train_windows }} / {{ uploaded.test_windows }}</strong><small>urutan sliding window · {{ uploaded.train_percent }}/{{ uploaded.test_percent }}</small></article>
+      </div>
+      <div class="upload-result-grid">
+        <div><h3>Grafik harga · 180 observasi terakhir</h3><div class="chart-wrap"><svg id="upload-chart" viewBox="0 0 900 250" role="img" aria-label="Grafik harga CSV"></svg></div></div>
+        <div><h3>Statistik deskriptif</h3><div class="table-scroll"><table><thead><tr><th>Ukuran</th><th>Nilai</th></tr></thead><tbody>{% for stat in uploaded.stats %}<tr><td>{{ stat.name }}</td><td>{{ '{:,.2f}'.format(stat.value) }}</td></tr>{% endfor %}</tbody></table></div></div>
+      </div>
+      <details class="preview"><summary>Pratinjau 10 baris terakhir</summary><div class="table-scroll"><table><thead><tr><th>Tanggal</th><th>Harga</th></tr></thead><tbody>{% for row in uploaded.preview %}<tr><td>{{ row.Date }}</td><td>{{ '{:,.2f}'.format(row.Price) }}</td></tr>{% endfor %}</tbody></table></div></details>
+      <p class="caveat">Ringkasan dan prediksi dihitung dari CSV yang diunggah. VaR dapat dihitung pada halaman terpisah menggunakan return aktual bagian test.</p>
+    </section>
+    {% else %}
+    <section class="empty-start"><div class="empty-icon">CSV</div><h2>Belum ada data untuk ditampilkan</h2><p>Pilih berkas CSV di atas untuk memulai analisis. Tidak ada data contoh atau hasil notebook yang dimuat otomatis.</p></section>
+    {% endif %}
+    <footer>Visualisasi analisis data · Hasil bergantung pada berkas CSV yang diunggah</footer>
+  </main>
+  {% if uploaded %}<script>
+    const rows={{ uploaded.history|tojson }};
+    const svg=document.getElementById('upload-chart');
+    if(svg&&rows.length){
+      const W=900,H=250,p=24,values=rows.map(r=>Number(r.Price)).filter(Number.isFinite);
+      const min=Math.min(...values),max=Math.max(...values),span=max-min||1;
+      const points=rows.map((r,i)=>`${p+i*(W-2*p)/Math.max(rows.length-1,1)},${H-p-(Number(r.Price)-min)/span*(H-2*p)}`).join(' ');
+      const line=document.createElementNS('http://www.w3.org/2000/svg','polyline');
+      line.setAttribute('points',points);line.setAttribute('fill','none');line.setAttribute('stroke','#167d70');line.setAttribute('stroke-width','2.5');svg.appendChild(line);
+    }
+  </script>{% endif %}
+</body>
+</html>
