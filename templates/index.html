@@ -3,68 +3,189 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Dashboard Analisis Saham</title>
+  <title>Dashboard ADRO · GRU &amp; VaR</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
   <header class="topbar">
-    <div><span class="eyebrow">DASHBOARD PENELITIAN</span><h1>Analisis Harga Saham &amp; Risiko</h1></div>
-    <span class="badge">Input CSV</span>
+    <div><span class="eyebrow">DASHBOARD PENELITIAN</span><h1>Peramalan ADRO &amp; Risiko</h1></div>
+    <span class="badge">GRU · VaR Historis · 90:10</span>
   </header>
   <main>
     <section class="intro">
-      <div><h2>Mulai dari data Anda</h2><p>Unggah CSV untuk menampilkan grafik harga, statistik deskriptif, dan ringkasan sliding window.</p></div>
+      <div><h2>Analisis data penelitian</h2></div>
     </section>
 
-    <section class="panel upload-panel">
-      <div class="panel-head"><div><h2>Unggah data CSV</h2><p>Data tidak diambil dari file lokal atau hasil notebook secara otomatis.</p></div></div>
-      {% if upload_error %}<div class="upload-message error" role="alert">{{ upload_error }}</div>{% endif %}
-      <form class="upload-form" action="{{ url_for('upload_csv') }}" method="post" enctype="multipart/form-data">
-        <label class="file-field">Berkas CSV<input type="file" name="file" accept=".csv,text/csv" required><small>Maksimal 16 MB. Wajib ada kolom tanggal dan harga numerik.</small></label>
-        <label>Nama kolom harga<input type="text" name="price_column" placeholder="Otomatis: ADRO_Close atau Close"><small>Opsional; isi jika nama kolom harga berbeda.</small></label>
-        <label>Ukuran window<input type="number" name="window_size" min="1" max="365" value="5" required><small>Default 5 observasi.</small></label>
-        <label>Rasio train/test<select name="train_percent"><option value="70" {% if uploaded and uploaded.train_percent == 70 %}selected{% endif %}>70/30</option><option value="80" {% if not uploaded or uploaded.train_percent == 80 %}selected{% endif %}>80/20</option><option value="90" {% if uploaded and uploaded.train_percent == 90 %}selected{% endif %}>90/10</option></select><small>Pilih rasio yang digunakan.</small></label>
-        <button type="submit">Proses CSV</button>
-      </form>
-      <p class="ratio-note">Pilih rasio yang sama dengan eksperimen Colab agar hasil analisis konsisten.</p>
+    {% if page_error %}<div class="upload-message error" role="alert">{{ page_error }}</div>{% endif %}
+    {% if data_error %}<div class="upload-message error" role="alert">{{ data_error }}</div>{% endif %}
+
+    {% if data %}
+    <section class="cards fixed-metrics">
+      <article class="card"><span class="label">Observasi</span><strong>{{ '{:,}'.format(data.row_count) }}</strong><small>Data gabungan ADRO dan USD/IDR</small></article>
+      <article class="card"><span class="label">Rentang data</span><strong>{{ data.date_start }}</strong><small>sampai {{ data.date_end }}</small></article>
+      <article class="card"><span class="label">Harga ADRO terakhir</span><strong>Rp {{ '{:,.2f}'.format(data.last_price) }}</strong><small>USD/IDR {{ '{:,.2f}'.format(data.last_usdidr) }}</small></article>
+      <article class="card"><span class="label">Pembagian tetap</span><strong>90% / 10%</strong><small>{{ '{:,}'.format(data.split_index) }} train · {{ '{:,}'.format(data.test_rows) }} test</small></article>
     </section>
 
-    {% if uploaded and uploaded.prediction %}
-    <section class="prediction-result"><div><span class="label">Prediksi GRU · t+1</span><strong>Rp {{ '{:,.2f}'.format(uploaded.prediction.price) }}</strong><small>{{ uploaded.prediction.model }} · data sampai {{ uploaded.prediction.based_on_date }} (harga terakhir Rp {{ '{:,.2f}'.format(uploaded.prediction.based_on_price) }})</small></div><span class="prediction-tag">Hasil model</span></section>
-    {% endif %}
-    {% if uploaded %}
-    <section class="panel upload-panel results-panel">
-      <div class="panel-head"><div><h2>Hasil pemrosesan</h2><p>{{ uploaded.filename }} · kolom harga {{ uploaded.price_column }}</p></div><span class="badge result-badge">{{ uploaded.row_count }} baris valid</span></div>
-      <form class="prediction-action" action="{{ url_for('predict') }}" method="post"><input type="hidden" name="upload_id" value="{{ uploaded.upload_id }}"><button type="submit" class="predict-button">{% if uploaded.prediction %}Buat Ulang Prediksi{% else %}Buat Prediksi{% endif %}</button><small>Gunakan CSV yang sudah diproses di halaman ini.</small></form>
-      <a class="var-page-link" href="{{ url_for('var_page', upload_id=uploaded.upload_id) }}">Buka Halaman VaR →</a>
-      <div class="cards">
-        <article class="card"><span class="label">Rentang tanggal</span><strong>{{ uploaded.date_start }}</strong><small>sampai {{ uploaded.date_end }}</small></article>
-        <article class="card"><span class="label">Harga terakhir</span><strong>{{ '{:,.2f}'.format(uploaded.last_price) }}</strong><small>berdasarkan tanggal terbaru</small></article>
-        <article class="card"><span class="label">Ukuran window</span><strong>{{ uploaded.window_size }}</strong><small>observasi per urutan</small></article>
-        <article class="card"><span class="label">Train / test</span><strong>{{ uploaded.train_windows }} / {{ uploaded.test_windows }}</strong><small>urutan sliding window · {{ uploaded.train_percent }}/{{ uploaded.test_percent }}</small></article>
-      </div>
-      <div class="upload-result-grid">
-        <div><h3>Grafik harga · 180 observasi terakhir</h3><div class="chart-wrap"><svg id="upload-chart" viewBox="0 0 900 250" role="img" aria-label="Grafik harga CSV"></svg></div></div>
-        <div><h3>Statistik deskriptif</h3><div class="table-scroll"><table><thead><tr><th>Ukuran</th><th>Nilai</th></tr></thead><tbody>{% for stat in uploaded.stats %}<tr><td>{{ stat.name }}</td><td>{{ '{:,.2f}'.format(stat.value) }}</td></tr>{% endfor %}</tbody></table></div></div>
-      </div>
-      <details class="preview"><summary>Pratinjau 10 baris terakhir</summary><div class="table-scroll"><table><thead><tr><th>Tanggal</th><th>Harga</th></tr></thead><tbody>{% for row in uploaded.preview %}<tr><td>{{ row.Date }}</td><td>{{ '{:,.2f}'.format(row.Price) }}</td></tr>{% endfor %}</tbody></table></div></details>
-      <p class="caveat">Ringkasan dan prediksi dihitung dari CSV yang diunggah. VaR dapat dihitung pada halaman terpisah menggunakan return aktual bagian test.</p>
+    <section class="grid fixed-grid">
+      <article class="panel">
+        <div class="panel-head"><div><div class="heading-help"><h2>Harga historis ADRO</h2><button class="help-toggle" type="button" aria-label="Penjelasan harga historis" aria-expanded="false" aria-controls="help-history">i</button><span class="help-popover" id="help-history" hidden>Grafik harga penutupan ADRO pada 180 observasi perdagangan terakhir.</span></div><p>180 hari perdagangan terakhir</p></div></div>
+        <div class="chart-wrap fixed-chart"><svg id="history-chart" viewBox="0 0 900 260" role="img" aria-label="Grafik historis harga ADRO"></svg></div>
+      </article>
+      <article class="panel model-panel">
+        <div class="panel-head"><div><div class="heading-help"><h2>Evaluasi model GRU</h2><button class="help-toggle" type="button" aria-label="Penjelasan evaluasi model" aria-expanded="false" aria-controls="help-evaluation">i</button><span class="help-popover" id="help-evaluation" hidden>Evaluasi performa model pada data uji 10%. RMSE (Root Mean Squared Error) adalah akar rata-rata kuadrat selisih nilai prediksi dan aktual. MAPE (Mean Absolute Percentage Error) adalah rata-rata persentase selisih absolut.</span></div><p>Hasil pengujian dengan rasio tetap 90:10</p></div><span class="risk-mark">90:10</span></div>
+        <div class="eval-cards">
+          <div><span>Model terpilih</span><strong>{{ data.eval_metrics.experiment_id }}</strong></div>
+          <div><span>RMSE data uji</span><strong>{% if data.eval_metrics.RMSE is not none %}{{ '{:,.4f}'.format(data.eval_metrics.RMSE) }}{% else %}—{% endif %}</strong></div>
+          <div><span>MAPE data uji</span><strong>{% if data.eval_metrics.MAPE is not none %}{{ '{:.4f}'.format(data.eval_metrics.MAPE) }}%{% else %}—{% endif %}</strong></div>
+        </div>
+        <p class="fixed-config">Konfigurasi tetap: ADRO_Close · window 5 · 128 unit GRU · RMSprop · batch 64 · 100 epoch · dropout 0,2 · learning rate 0,001.</p>
+      </article>
     </section>
-    {% else %}
-    <section class="empty-start"><div class="empty-icon">CSV</div><h2>Belum ada data untuk ditampilkan</h2><p>Pilih berkas CSV di atas untuk memulai analisis. Tidak ada data contoh atau hasil notebook yang dimuat otomatis.</p></section>
+
+    <section class="panel full-evaluation">
+      <div class="panel-head"><div><h2>Grafik evaluasi training</h2><p>Perbandingan hasil model terpilih pada data uji 90:10</p></div></div>
+      <div class="evaluation-charts">
+          <div><div class="heading-help"><h3>Aktual vs prediksi · data test</h3><button class="help-toggle" type="button" aria-label="Penjelasan grafik aktual dan prediksi" aria-expanded="false" aria-controls="help-actual-prediction">i</button><span class="help-popover" id="help-actual-prediction" hidden>Harga aktual adalah nilai ADRO pada data test. Harga prediksi adalah estimasi GRU pada observasi yang sama.</span></div><div class="chart-wrap test-chart"><svg id="test-chart" viewBox="0 0 900 300" role="img" aria-label="Perbandingan harga aktual dan prediksi pada data uji"></svg></div><p class="chart-legend"><span><i class="actual-key"></i>Aktual</span><span><i class="predicted-key"></i>Prediksi</span></p></div>
+          <div><div class="heading-help"><h3>Loss training</h3><button class="help-toggle" type="button" aria-label="Penjelasan loss training" aria-expanded="false" aria-controls="help-loss">i</button><span class="help-popover" id="help-loss" hidden>MSE (Mean Squared Error) adalah rata-rata kuadrat selisih prediksi dan target. Training loss dihitung pada data latih, sedangkan validation loss dihitung pada data validasi.</span></div><div class="chart-wrap loss-chart"><svg id="loss-chart" viewBox="0 0 900 300" role="img" aria-label="Grafik loss training dan validasi"></svg></div><p class="chart-legend"><span><i class="actual-key"></i>Training</span><span><i class="predicted-key"></i>Validasi</span></p></div>
+      </div>
+    </section>
+
+    <section class="grid fixed-grid">
+      <article class="panel" id="forecast">
+        <div class="panel-head"><div><div class="heading-help"><h2>Prediksi harga</h2><button class="help-toggle" type="button" aria-label="Penjelasan prediksi harga" aria-expanded="false" aria-controls="help-forecast">i</button><span class="help-popover" id="help-forecast" hidden>Prediksi t+n adalah estimasi harga ADRO pada hari perdagangan ke-n setelah observasi terakhir. Return prediksi adalah perubahan persentase harga prediksi terhadap harga pada hari sebelumnya.</span></div><p>Prediksi berulang hingga maksimal 5 hari perdagangan</p></div></div>
+        <form class="control-form async-form" id="forecast-form" action="{{ url_for('forecast') }}" method="post">
+          <label>Horizon prediksi (hari)<select name="forecast_days" id="forecast-days">{% for n in range(1, 6) %}<option value="{{ n }}" {% if forecast_days == n %}selected{% endif %}>{{ n }} hari</option>{% endfor %}</select></label>
+          <button type="submit">Buat Prediksi</button>
+        </form>
+        <div id="forecast-output">{% if forecast %}
+          <div class="table-scroll forecast-table"><table><thead><tr><th>Hari perdagangan</th><th>Tanggal perkiraan</th><th>Prediksi harga ADRO</th><th>Return prediksi</th></tr></thead><tbody>{% for row in forecast %}<tr><td>t+{{ row.step }}</td><td>{{ row.date }}</td><td>Rp {{ '{:,.2f}'.format(row.price) }}</td><td>{{ '{:+.4f}'.format(row.return_pct) }}%</td></tr>{% endfor %}</tbody></table></div>
+        {% else %}<div class="empty forecast-empty">Pilih horizon lalu buat prediksi.</div>{% endif %}</div>
+      </article>
+
+      <article class="panel" id="var-analysis">
+        <div class="panel-head"><div><div class="heading-help"><h2>Value at Risk</h2><button class="help-toggle" type="button" aria-label="Penjelasan Value at Risk" aria-expanded="false" aria-controls="help-var">i</button><span class="help-popover" id="help-var" hidden>VaR historis 95% adalah estimasi kuantil kerugian berdasarkan distribusi return historis pada data uji untuk horizon yang ditetapkan.</span></div><p>Simulasi historis · return bagian test 90:10 · horizon mengikuti prediksi</p></div><span class="risk-mark" id="var-observations">{{ var_result.observations if var_result else 0 }} observasi</span></div>
+        <div class="var-summary">
+          {% if var_result %}
+          <div class="var-summary-head"><div><span>VaR <b id="var-confidence-value">{{ var_result.confidence }}</b>% · horizon <b id="var-horizon-value">{{ var_result.horizon_days }}</b> hari</span><strong id="var-amount">Rp {{ '{:,.2f}'.format(var_result.amount) }}</strong></div></div>
+          <div class="var-detail-grid">
+            <div><span>Potensi kerugian</span><b><span id="var-loss-pct">{{ '{:.4f}'.format(var_result.loss_pct) }}</span>%</b></div>
+            <div><span>Nilai investasi</span><b>Rp <span id="var-investment-value">{{ '{:,.0f}'.format(var_result.investment) }}</span></b></div>
+            <div><span>Return threshold</span><b><span id="var-threshold">{{ '{:.4f}'.format(var_result.threshold_return_pct) }}</span>%</b></div>
+          </div>
+          {% else %}<div class="var-summary-head"><div><span>Hasil VaR</span><strong>Belum dihitung</strong></div></div>{% endif %}
+        </div>
+        <form class="control-form var-control async-form" id="var-form" action="{{ url_for('var_calculate') }}" method="post">
+          <input type="hidden" name="forecast_days" id="var-forecast-days" value="{{ forecast_days }}">
+          <label>Tingkat kepercayaan<span class="fixed-control">95%</span></label>
+          <label>Nilai investasi (Rp)<input type="number" name="investment" min="1" step="any" value="{{ investment }}" required></label>
+          <button type="submit">Hitung VaR</button>
+        </form>
+        <div class="chart-wrap var-chart"><svg id="var-chart" viewBox="0 0 900 220" role="img" aria-label="Histogram return data uji dengan garis VaR"></svg></div>
+      </article>
+    </section>
+    <footer>Data dan model: adro_gru_experiment_20261113_outputs · Konfigurasi GRU 90:10</footer>
     {% endif %}
-    <footer>Visualisasi analisis data · Hasil bergantung pada berkas CSV yang diunggah</footer>
   </main>
-  {% if uploaded %}<script>
-    const rows={{ uploaded.history|tojson }};
-    const svg=document.getElementById('upload-chart');
-    if(svg&&rows.length){
-      const W=900,H=250,p=24,values=rows.map(r=>Number(r.Price)).filter(Number.isFinite);
-      const min=Math.min(...values),max=Math.max(...values),span=max-min||1;
-      const points=rows.map((r,i)=>`${p+i*(W-2*p)/Math.max(rows.length-1,1)},${H-p-(Number(r.Price)-min)/span*(H-2*p)}`).join(' ');
-      const line=document.createElementNS('http://www.w3.org/2000/svg','polyline');
-      line.setAttribute('points',points);line.setAttribute('fill','none');line.setAttribute('stroke','#167d70');line.setAttribute('stroke-width','2.5');svg.appendChild(line);
+  {% if data %}<script>
+    const historical={{ data.history|tojson }};
+    const testPrediction={{ data.actual_prediction|tojson }};
+    const loss={{ data.training_history|tojson }};
+    const returnsByHorizon={{ data.test_returns_by_horizon|tojson }};
+    const varThreshold={{ var_result.threshold_return_pct if var_result else 'null' }};
+    const initialVarHorizon={{ var_result.horizon_days if var_result else 1 }};
+    const NS='http://www.w3.org/2000/svg';
+    function clear(svg){while(svg.firstChild)svg.removeChild(svg.firstChild);}
+    function lineChart(svgId,series,width=900,height=260,options={}){
+      const svg=document.getElementById(svgId);if(!svg||!series.length)return;clear(svg);
+      const pad=30,all=series.flatMap(s=>s.values.map(p=>p.y)).filter(Number.isFinite);if(!all.length)return;
+      const min=Math.min(...all),max=Math.max(...all),span=max-min||1,L=72,R=16,T=12,B=48,plotW=width-L-R,plotH=height-T-B;
+      const el=(tag,attrs)=>{const n=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);svg.appendChild(n);return n;};
+      for(let i=0;i<=4;i++){
+        const fraction=i/4,y=T+plotH-fraction*plotH,value=min+fraction*span;
+        el('line',{x1:L,y1:y,x2:width-R,y2:y,stroke:'#e5ece8','stroke-width':1});
+        const label=el('text',{x:L-8,y:y+5,'text-anchor':'end',fill:'#71817d','font-size':14});label.textContent=options.yFormat?options.yFormat(value):value.toFixed(4);
+      }
+      const xCount=4;
+      for(let i=0;i<=xCount;i++){
+        const fraction=i/xCount,x=L+fraction*plotW,index=Math.round(fraction*Math.max((options.xLabels||[]).length-1,0));
+        el('line',{x1:x,y1:T,x2:x,y2:T+plotH,stroke:'#f0f3f1','stroke-width':1});
+        const anchor=i===0?'start':i===xCount?'end':'middle';
+        const label=el('text',{x,y:height-30,'text-anchor':anchor,fill:'#71817d','font-size':13});
+        label.textContent=options.xLabels?.length?options.xLabels[index]:(options.xPrefix||'')+(index+1);
+      }
+      el('line',{x1:L,y1:T+plotH,x2:width-R,y2:T+plotH,stroke:'#aebbb5'});
+      el('line',{x1:L,y1:T,x2:L,y2:T+plotH,stroke:'#aebbb5'});
+      for(const s of series){const pts=s.values.map((p,i)=>`${L+i*plotW/Math.max(s.values.length-1,1)},${T+plotH-(p.y-min)/span*plotH}`).join(' ');el('polyline',{points:pts,fill:'none',stroke:s.color,'stroke-width':3});}
+      const xTitle=el('text',{x:L+plotW/2,y:height-3,'text-anchor':'middle',fill:'#52635e','font-size':14});xTitle.textContent=options.xTitle||'Urutan observasi';
+      const yTitle=el('text',{x:14,y:T+plotH/2,transform:`rotate(-90 14 ${T+plotH/2})`,'text-anchor':'middle',fill:'#52635e','font-size':14});yTitle.textContent=options.yTitle||'Nilai';
     }
+    const dateLabel=value=>value.slice(0,7);
+    lineChart('history-chart',[{values:historical.map((r,i)=>({x:i,y:r.price})),color:'#167d70'}],900,260,{xLabels:historical.map(r=>dateLabel(r.date)),xTitle:'Tanggal',yTitle:'Harga ADRO (Rp)',yFormat:v=>money(v,0)});
+    lineChart('test-chart',[
+      {values:testPrediction.map((r,i)=>({x:i,y:r.actual})),color:'#167d70'},
+      {values:testPrediction.map((r,i)=>({x:i,y:r.predicted})),color:'#d28b35'}
+    ],900,300,{xLabels:testPrediction.map(r=>dateLabel(r.date)),xTitle:'Tanggal',yTitle:'Harga (Rp)',yFormat:v=>money(v,0)});
+    lineChart('loss-chart',[
+      {values:loss.filter(r=>r.loss!==null).map((r,i)=>({x:i,y:r.loss})),color:'#167d70'},
+      {values:loss.filter(r=>r.val_loss!==null).map((r,i)=>({x:i,y:r.val_loss})),color:'#d28b35'}
+    ],900,300,{xTitle:'Epoch',yTitle:'Loss (MSE)',xPrefix:'',yFormat:v=>Number(v).toFixed(4)});
+    function drawVar(horizon,threshold){
+      const svg=document.getElementById('var-chart'),returns=returnsByHorizon[String(horizon)]||returnsByHorizon[horizon]||[];if(!svg||!returns.length)return;clear(svg);
+      const values=returns.map(v=>v*100),bins=Math.min(24,Math.max(6,Math.ceil(Math.sqrt(values.length))));
+      const lo=Math.min(...values),hi=Math.max(...values),span=hi-lo||1,counts=Array(bins).fill(0);
+      for(const v of values){counts[Math.min(bins-1,Math.floor((v-lo)/span*bins))]++;}
+      const W=900,H=220,L=35,R=20,T=12,B=30,pw=W-L-R,ph=H-T-B,maxC=Math.max(...counts,1);
+      const el=(tag,attrs)=>{const n=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);svg.appendChild(n);return n;};
+      el('line',{x1:L,y1:T+ph,x2:W-R,y2:T+ph,stroke:'#c8d2cd'});
+      counts.forEach((c,i)=>{const bw=pw/bins;el('rect',{x:L+i*bw+1,y:T+ph-c/maxC*ph,width:Math.max(1,bw-2),height:c/maxC*ph,rx:2,fill:'#78b7a5'});});
+      if(threshold!==null){const x=L+(threshold-lo)/span*pw;el('line',{x1:x,y1:T,x2:x,y2:T+ph,stroke:'#cf3c3c','stroke-width':3,'stroke-dasharray':'6 4'});}
+      const left=el('text',{x:L,y:H-7,fill:'#71817d','font-size':11});left.textContent=lo.toFixed(2)+'%';
+      const right=el('text',{x:W-R,y:H-7,'text-anchor':'end',fill:'#71817d','font-size':11});right.textContent=hi.toFixed(2)+'%';
+    }
+    drawVar(initialVarHorizon,varThreshold);
+    const forecastDays=document.getElementById('forecast-days');
+    const varForecastDays=document.getElementById('var-forecast-days');
+    forecastDays?.addEventListener('change',()=>{if(varForecastDays)varForecastDays.value=forecastDays.value;});
+    function money(value,digits=2){return Number(value).toLocaleString('en-US',{minimumFractionDigits:digits,maximumFractionDigits:digits});}
+    function renderForecast(rows){
+      const target=document.getElementById('forecast-output');if(!target)return;
+      target.replaceChildren();
+      const wrap=document.createElement('div');wrap.className='table-scroll forecast-table';
+      const table=document.createElement('table');const thead=document.createElement('thead'),head=document.createElement('tr');
+      ['Hari perdagangan','Tanggal perkiraan','Prediksi harga ADRO','Return prediksi'].forEach(label=>{const th=document.createElement('th');th.textContent=label;head.appendChild(th);});thead.appendChild(head);table.appendChild(thead);
+      const body=document.createElement('tbody');rows.forEach(row=>{const tr=document.createElement('tr');[`t+${row.step}`,row.date,`Rp ${money(row.price)}`,`${Number(row.return_pct)>=0?'+':''}${money(row.return_pct,4)}%`].forEach(value=>{const td=document.createElement('td');td.textContent=value;tr.appendChild(td);});body.appendChild(tr);});table.appendChild(body);wrap.appendChild(table);target.appendChild(wrap);
+    }
+    function renderVar(result){
+      document.getElementById('var-confidence-value').textContent=result.confidence;
+      document.getElementById('var-horizon-value').textContent=result.horizon_days;
+      document.getElementById('var-amount').textContent=`Rp ${money(result.amount)}`;
+      document.getElementById('var-loss-pct').textContent=money(result.loss_pct,4);
+      document.getElementById('var-investment-value').textContent=money(result.investment,0);
+      document.getElementById('var-threshold').textContent=money(result.threshold_return_pct,4);
+      document.getElementById('var-observations').textContent=`${result.observations} observasi`;
+      drawVar(result.horizon_days,result.threshold_return_pct);
+    }
+    document.querySelectorAll('.async-form').forEach(form=>form.addEventListener('submit',async event=>{
+      event.preventDefault();const button=form.querySelector('button[type="submit"]');const oldText=button.textContent;button.disabled=true;button.textContent='Menghitung…';
+      try{
+        const response=await fetch(form.action,{method:'POST',body:new FormData(form),headers:{'X-Requested-With':'fetch'}});
+        const result=await response.json();if(!response.ok)throw new Error(result.error||'Permintaan gagal diproses.');
+        if(result.forecast)renderForecast(result.forecast);
+        if(result.var_result)renderVar(result.var_result);
+        if(forecastDays)forecastDays.value=result.forecast_days;
+        if(varForecastDays)varForecastDays.value=result.forecast_days;
+      }catch(error){window.alert(error.message);}
+      finally{button.disabled=false;button.textContent=oldText;}
+    }));
+    document.querySelectorAll('.help-toggle').forEach(button=>button.addEventListener('click',event=>{
+      event.stopPropagation();const popover=document.getElementById(button.getAttribute('aria-controls'));
+      const open=button.getAttribute('aria-expanded')==='true';
+      document.querySelectorAll('.help-toggle').forEach(other=>{other.setAttribute('aria-expanded','false');const otherPanel=document.getElementById(other.getAttribute('aria-controls'));if(otherPanel)otherPanel.hidden=true;});
+      if(!open){button.setAttribute('aria-expanded','true');popover.hidden=false;}
+    }));
+    document.addEventListener('click',()=>document.querySelectorAll('.help-toggle').forEach(button=>{button.setAttribute('aria-expanded','false');const popover=document.getElementById(button.getAttribute('aria-controls'));if(popover)popover.hidden=true;}));
+    document.addEventListener('keydown',event=>{if(event.key==='Escape')document.querySelectorAll('.help-toggle').forEach(button=>{button.setAttribute('aria-expanded','false');const popover=document.getElementById(button.getAttribute('aria-controls'));if(popover)popover.hidden=true;});});
   </script>{% endif %}
 </body>
 </html>
